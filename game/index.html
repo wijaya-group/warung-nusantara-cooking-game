@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warung Nusantara 3D — Indonesian Street Kitchen</title>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1a0f14;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #fff3d6; }
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 55%, rgba(10,4,2,0.38) 100%); }
+  #hud { position: absolute; inset: 0; pointer-events: none; }
+  #hud button, #hud .ticket { pointer-events: auto; }
+
+  /* ---- top bar ---- */
+  #topbar { position: absolute; top: 0; left: 0; right: 0; height: 64px;
+    background: linear-gradient(180deg, rgba(122,20,20,0.96), rgba(90,14,14,0.92));
+    border-bottom: 3px solid #c98f2e; display: flex; align-items: center;
+    padding: 0 14px; gap: 14px; }
+  #brand h1 { font-family: Georgia, serif; font-size: 27px; letter-spacing: 2px; color: #ffcf5c;
+    text-shadow: 0 2px 0 rgba(0,0,0,0.4); line-height: 1; }
+  #brand p { font-size: 11px; color: #ffd9a0; letter-spacing: 1px; margin-top: 3px; }
+  #chips { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .chip { background: rgba(0,0,0,0.38); border: 1px solid rgba(255,207,92,0.45); border-radius: 8px;
+    padding: 5px 10px; text-align: center; min-width: 74px; }
+  .chip .lbl { font-size: 9px; letter-spacing: 1.5px; color: #ffcf5c; }
+  .chip .val { font-size: 19px; font-weight: 700; color: #fff; line-height: 1.15; }
+  .chip.warn .val { color: #ff6b5e; }
+  /* The clock is the one chip the eye must find at a glance: bigger type,
+     a warm amber fill and a thick orange border set it apart from the rest. */
+  .chip.clock { background: linear-gradient(180deg, rgba(255,112,67,0.5), rgba(183,28,28,0.55));
+    border: 2px solid #ff8a50; min-width: 96px; padding: 4px 12px; }
+  .chip.clock .lbl { color: #ffe0b2; font-size: 10px; }
+  .chip.clock .val { font-size: 25px; color: #fff; letter-spacing: 0.5px; }
+  .chip.clock.warn .val { color: #ffd54f; }
+  #mute-btn { background: rgba(0,0,0,0.38); border: 1px solid rgba(255,207,92,0.45); color: #ffe9b0;
+    border-radius: 8px; padding: 8px 10px; font-size: 14px; cursor: pointer; }
+
+  /* ---- side panels ---- */
+  .panel { position: absolute; top: 76px; width: 228px; background: rgba(28,14,8,0.88);
+    border: 2px solid rgba(201,143,46,0.55); border-radius: 12px; padding: 10px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
+  .panel h2 { font-family: Georgia, serif; font-size: 16px; letter-spacing: 1.5px; color: #ffcf5c;
+    border-bottom: 1px solid rgba(255,207,92,0.35); padding-bottom: 6px; margin-bottom: 8px; }
+  #orders { left: 10px; }
+  #menu { right: 10px; }
+  #orders-foot { margin-top: 8px; font-size: 11px; color: #d8c49a; text-align: center; }
+
+  .ticket { background: linear-gradient(180deg, #fff8e6, #ffeec4); color: #3a2314; border-radius: 10px;
+    padding: 8px 10px; margin-bottom: 8px; border: 2px solid transparent; cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.4); }
+  .ticket.selected { border-color: #ff7043; box-shadow: 0 0 0 2px #ff7043, 0 3px 12px rgba(0,0,0,0.5); }
+  .ticket.vip { background: linear-gradient(180deg, #fff3c4, #ffe08a); border-color: #d4a017; }
+  .ticket .t-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .ticket .t-name { font-weight: 800; font-size: 15px; }
+  .ticket .t-sub { font-size: 10.5px; font-style: italic; color: #8a6d3b; }
+  .ticket .t-price { font-weight: 800; color: #a33; font-size: 14px; }
+  .ticket .vip-badge { background: #b8860b; color: #fff; font-size: 9px; font-weight: 800;
+    padding: 2px 6px; border-radius: 4px; letter-spacing: 1px; }
+  .ticket .t-steps { display: flex; gap: 4px; margin: 6px 0; flex-wrap: wrap; }
+  .step-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #b8a888;
+    display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; color: #fff;
+    background: #d8cbb2; }
+  .step-dot.done { border-color: #2e7d32; background: #43a047; }
+  .step-dot.done.perfect { background: #ffb300; border-color: #ff8f00; }
+  .step-dot.next { border-color: #ff7043; box-shadow: 0 0 0 2px rgba(255,112,67,0.4); }
+  /* Patience bars are thick now so they read at a glance even when the
+     screenshot is shrunk to a contact-sheet cell. */
+  .t-patience { height: 14px; background: #e0d3b8; border-radius: 7px; overflow: hidden; }
+  .t-patience > div { height: 100%; background: #43a047; border-radius: 7px; }
+  .t-patience.low > div { background: #e53935; }
+  .t-patience.mid > div { background: #fb8c00; }
+  .t-timer { font-size: 13px; font-weight: 700; text-align: right; margin-top: 3px; color: #6d4c41; }
+  .empty-slot { border: 2px dashed rgba(255,233,176,0.35); border-radius: 10px; color: rgba(255,233,176,0.6);
+    font-size: 12px; text-align: center; padding: 14px 8px; margin-bottom: 8px; }
+
+  .menu-row { padding: 4px 4px; border-bottom: 1px solid rgba(255,233,176,0.14); }
+  .menu-row.locked { opacity: 0.42; }
+  .menu-row .m-head { display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 700; }
+  .menu-row .m-sub { font-size: 10.5px; font-style: italic; color: #d8c49a; }
+  .menu-row .m-price { color: #ffcf5c; }
+  .menu-row .m-steps { font-size: 11.5px; color: #e8dcc0; margin-top: 2px; line-height: 1.4; }
+  .menu-row .m-steps b { color: #ff9d5c; }
+  .menu-row .m-steps .cook { color: #ff8a65; font-weight: 700; }
+  #menu-note { font-size: 10.5px; color: #d8c49a; margin-top: 6px; font-style: italic; text-align: center; }
+
+  /* ---- toasts / rush ---- */
+  #toast-wrap { position: absolute; top: 76px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px; width: 520px; }
+  .toast { background: rgba(20,10,5,0.92); border: 1px solid #c98f2e; color: #ffe9b0;
+    padding: 7px 16px; border-radius: 20px; font-size: 13.5px; font-weight: 700;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
+  .toast.good { border-color: #43a047; color: #c8e6c9; }
+  .toast.bad { border-color: #e53935; color: #ffcdd2; }
+  #rush-banner { position: absolute; top: 116px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(90deg, #c62828, #ff5722, #c62828); color: #fff; font-weight: 900;
+    letter-spacing: 2px; font-size: 15px; padding: 6px 22px; border-radius: 20px;
+    box-shadow: 0 0 22px rgba(255,87,34,0.8); display: none; }
+
+  /* ---- station timing bar ---- */
+  #station-panel { position: absolute; left: 50%; bottom: 216px; transform: translateX(-50%);
+    width: 430px; background: rgba(20,10,5,0.92); border: 2px solid #ff7043; border-radius: 12px;
+    padding: 10px 14px; display: none; text-align: center; }
+  #station-name { font-size: 13px; font-weight: 800; letter-spacing: 1px; color: #ffab91; margin-bottom: 6px; }
+  #station-bar { position: relative; height: 22px; background: #3e2723; border-radius: 11px; overflow: hidden;
+    border: 1px solid #8d6e63; }
+  #station-perfect { position: absolute; top: 0; bottom: 0; background: rgba(67,160,71,0.55); }
+  #station-good { position: absolute; top: 0; bottom: 0; background: rgba(255,179,0,0.28); }
+  #station-needle { position: absolute; top: -2px; bottom: -2px; width: 5px; background: #fff;
+    border-radius: 2px; box-shadow: 0 0 8px #fff; }
+  #station-hint { font-size: 11.5px; color: #ffe9b0; margin-top: 6px; }
+  #station-hint b { color: #ffcf5c; }
+
+  /* ---- serve button ---- */
+  #serve-btn { position: absolute; left: 50%; bottom: 136px; transform: translateX(-50%);
+    background: linear-gradient(180deg, #8d6e63, #6d4c41); color: #e8dcc0; border: 2px solid #a1887f;
+    border-radius: 14px; padding: 12px 26px; font-size: 19px; font-weight: 900; letter-spacing: 1.5px;
+    cursor: pointer; min-width: 300px; box-shadow: 0 6px 18px rgba(0,0,0,0.55); }
+  #serve-btn .sub { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.5px; margin-top: 2px; color: #d7ccc8; }
+  #serve-btn.ready { background: linear-gradient(180deg, #66bb6a, #2e7d32); color: #fff; border-color: #a5d6a7;
+    animation: pulse 0.9s infinite alternate; }
+  #serve-btn.ready .sub { color: #e8f5e9; }
+  @keyframes pulse { from { box-shadow: 0 0 12px rgba(102,187,106,0.6); } to { box-shadow: 0 0 30px rgba(102,187,106,1); } }
+
+  /* ---- ingredient counter ---- */
+  #ingredients { position: absolute; left: 0; right: 0; bottom: 0; height: 122px;
+    background: linear-gradient(180deg, rgba(46,26,12,0.94), rgba(28,14,8,0.97));
+    border-top: 3px solid #c98f2e; padding: 8px 12px 6px; }
+  #ingredients .ing-label { font-size: 10px; letter-spacing: 2px; color: #ffcf5c; margin-bottom: 5px; }
+  #ing-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .ing-btn { display: flex; align-items: center; gap: 7px; background: #fff8e6; color: #3a2314;
+    border: 2px solid #d7ccc8; border-radius: 9px; padding: 5px 8px; cursor: pointer; text-align: left;
+    font-family: inherit; }
+  .ing-btn:hover { border-color: #ff7043; transform: translateY(-1px); }
+  .ing-btn.next-step { border-color: #43a047; box-shadow: 0 0 0 2px rgba(67,160,71,0.55); background: #e8f5e9; }
+  .ing-btn .dot { width: 17px; height: 17px; border-radius: 50%; border: 2px solid rgba(0,0,0,0.25); flex: none; }
+  .ing-btn .ing-name { font-size: 13.5px; font-weight: 800; line-height: 1.1; }
+  .ing-btn .ing-key { margin-left: auto; background: #7a1414; color: #fff; font-size: 10px; font-weight: 800;
+    min-width: 17px; height: 17px; border-radius: 4px; display: flex; align-items: center; justify-content: center; }
+
+  /* ---- cover banner: the compact title for the start screenshot ----
+     The live game fills the cover; the title is a slim ribbon under the
+     top bar instead of a card over the kitchen. Shown only in ?shot=start. */
+  #cover-banner { position: absolute; top: 70px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(90deg, rgba(122,20,20,0.92), rgba(183,28,28,0.92), rgba(122,20,20,0.92));
+    border: 2px solid #ffcf5c; border-radius: 18px; padding: 4px 18px;
+    font-family: Georgia, serif; font-size: 15px; font-weight: 700; letter-spacing: 1.5px;
+    color: #ffcf5c; white-space: nowrap; box-shadow: 0 4px 18px rgba(0,0,0,0.55); display: none; }
+  #cover-banner span { color: #ffe9b0; font-size: 12px; font-style: italic; letter-spacing: 0.5px; }
+
+  /* ---- overlays ---- */
+  .overlay { position: absolute; inset: 0; background: rgba(18,7,4,0.30); display: flex;
+    align-items: center; justify-content: center; pointer-events: auto; }
+  .overlay.hidden { display: none; }
+  .card { width: 560px; max-width: 92vw; background: linear-gradient(180deg, rgba(255,248,230,0.96), rgba(255,237,190,0.94));
+    color: #3a2314; border: 3px solid #c98f2e; border-radius: 18px; padding: 18px 26px;
+    box-shadow: 0 14px 50px rgba(0,0,0,0.65); text-align: center; }
+  .card h1 { font-family: Georgia, serif; font-size: 36px; letter-spacing: 2px; color: #7a1414; }
+  .card h2 { font-family: Georgia, serif; font-size: 28px; color: #7a1414; margin-bottom: 4px; }
+  .card .tagline { font-style: italic; color: #8a6d3b; margin: 4px 0 10px; font-size: 13px; }
+  .card p { font-size: 13.5px; line-height: 1.5; margin: 6px 0; }
+  .card .howto { text-align: left; font-size: 12.5px; line-height: 1.55; background: rgba(122,20,20,0.06);
+    border-radius: 10px; padding: 8px 12px; margin: 10px 0; }
+  .card .howto b { color: #7a1414; }
+  .big-btn { background: linear-gradient(180deg, #e53935, #b71c1c); color: #fff; border: none;
+    border-radius: 12px; padding: 13px 34px; font-size: 19px; font-weight: 900; letter-spacing: 1.5px;
+    cursor: pointer; box-shadow: 0 5px 16px rgba(0,0,0,0.35); margin-top: 10px; }
+  .big-btn.green { background: linear-gradient(180deg, #66bb6a, #2e7d32); }
+  .big-btn:hover { filter: brightness(1.1); }
+  .stats-row { display: flex; justify-content: center; gap: 12px; margin: 14px 0; flex-wrap: wrap; }
+  .stat { background: rgba(122,20,20,0.08); border-radius: 10px; padding: 10px 16px; min-width: 110px; }
+  .stat .lbl { font-size: 10px; letter-spacing: 1.5px; color: #8a6d3b; }
+  .stat .val { font-size: 21px; font-weight: 900; color: #7a1414; }
+  .stars { font-size: 34px; letter-spacing: 6px; color: #ffb300; margin: 4px 0; }
+  #day-unlocks { font-size: 14px; font-weight: 800; color: #2e7d32; margin: 2px 0 6px; }
+  #day-unlocks span { color: #7a1414; }
+  #best-line { font-size: 12px; color: #8a6d3b; margin-top: 10px; }
+  .keys-hint { font-size: 11.5px; color: #8a6d3b; margin-top: 10px; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="vignette"></div>
+<div id="hud">
+  <div id="topbar">
+    <div id="brand">
+      <h1>WARUNG NUSANTARA</h1>
+      <p>Indonesian Street Kitchen &bull; Since 1968 &bull; Open 24 Hours</p>
+    </div>
+    <div id="chips">
+      <div class="chip"><div class="lbl">DAY</div><div class="val" id="day-chip">1</div></div>
+      <div class="chip clock"><div class="lbl">CLOCK</div><div class="val" id="clock-chip">2:30</div></div>
+      <div class="chip"><div class="lbl">TARGET</div><div class="val" id="target-chip">Rp 60.000</div></div>
+      <div class="chip"><div class="lbl">LIVES</div><div class="val" id="lives-chip">&hearts;&hearts;&hearts;</div></div>
+      <div class="chip"><div class="lbl">COMBO</div><div class="val" id="combo-chip">x1</div></div>
+      <div class="chip"><div class="lbl">REVENUE</div><div class="val" id="revenue-chip">Rp 0</div></div>
+      <div class="chip"><div class="lbl">SCORE</div><div class="val" id="score-chip">0</div></div>
+      <button id="mute-btn" title="Mute (M)">&#128266;</button>
+    </div>
+  </div>
+
+  <div id="orders" class="panel">
+    <h2>ORDER BOARD</h2>
+    <div id="orders-list"></div>
+    <div id="orders-foot">Served: <span id="served-count">0</span> &bull; Lost: <span id="lost-count">0</span></div>
+  </div>
+
+  <div id="menu" class="panel">
+    <h2>MENU &amp; RECIPES</h2>
+    <div id="menu-list"></div>
+    <div id="menu-note">Follow the recipe order. <b>Flame</b> steps must be cooked at a station.</div>
+  </div>
+
+  <div id="toast-wrap"></div>
+  <div id="cover-banner">&#9733; WARUNG NUSANTARA &#9733; &nbsp;<span>Indonesian street food, cooked fast, served hot</span></div>
+  <div id="rush-banner">&#9889; RUSH HOUR &mdash; ORDERS COMING FAST! &#9889;</div>
+
+  <div id="station-panel">
+    <div id="station-name">WOK STATION — STIR-FRY</div>
+    <div id="station-bar">
+      <div id="station-good"></div>
+      <div id="station-perfect"></div>
+      <div id="station-needle"></div>
+    </div>
+    <div id="station-hint">Press <b>SPACE</b> or click the station when the needle is in the <b>green zone</b>!</div>
+  </div>
+
+  <button id="serve-btn"><span id="serve-label">PICK AN ORDER</span><span class="sub" id="serve-sub">Click a ticket on the order board</span></button>
+
+  <div id="ingredients">
+    <div class="ing-label">INGREDIENT COUNTER &mdash; CLICK OR PRESS THE KEY</div>
+    <div id="ing-grid"></div>
+  </div>
+
+  <div id="title-overlay" class="overlay">
+    <div class="card">
+      <h1>WARUNG NUSANTARA</h1>
+      <div class="tagline">&mdash; Indonesian street food, cooked fast, served hot &mdash;</div>
+      <p>Run a busy Jakarta street-food stall in <b>3D</b>. Orders roll in on the board &mdash;
+      build each dish on the plate in recipe order, cook the flame steps at the
+      <b>wok</b>, <b>grill</b> and <b>drinks</b> stations, and <b>serve before patience runs out</b>.</p>
+      <div class="howto">
+        <b>HOW TO PLAY</b><br>
+        &bull; Click an order ticket, then ingredients in recipe order (or press <b>1&ndash;0, -, =, Q, W</b>).<br>
+        &bull; Flame steps go to a station: press <b>SPACE</b> when the needle hits the <b>green zone</b> &mdash; <b>Perfect</b> pays more.<br>
+        &bull; <b>SERVE!</b> when the plate is complete. Fast serves earn tips. <b>P</b> pause &bull; <b>R</b> restart &bull; <b>M</b> sound
+      </div>
+      <button class="big-btn" id="start-btn">&#9654; OPEN THE WARUNG</button>
+      <div id="best-line">Best score: 0 &bull; 3 lives &bull; Serve the daily target to pass each day</div>
+    </div>
+  </div>
+
+  <div id="day-overlay" class="overlay hidden">
+    <div class="card">
+      <h2 id="day-title">DAY 1 COMPLETE!</h2>
+      <div class="stars" id="day-stars">&#9733;&#9733;&#9733;</div>
+      <div id="day-unlocks"></div>
+      <div class="stats-row" id="day-summary"></div>
+      <p id="day-note">The crowd loved it. Tomorrow brings new dishes and a bigger target.</p>
+      <button class="big-btn green" id="next-day-btn">START DAY 2 &#9654;</button>
+    </div>
+  </div>
+
+  <div id="over-overlay" class="overlay hidden">
+    <div class="card">
+      <h2 id="over-title">WARUNG CLOSED</h2>
+      <p id="over-reason">Out of lives.</p>
+      <div class="stats-row" id="over-summary"></div>
+      <button class="big-btn" id="restart-btn">PLAY AGAIN</button>
+      <div class="keys-hint">Press R to restart</div>
+    </div>
+  </div>
+
+  <div id="pause-overlay" class="overlay hidden">
+    <div class="card">
+      <h2>PAUSED</h2>
+      <p>The wok is waiting. Take a breath.</p>
+      <button class="big-btn green" id="resume-btn">RESUME</button>
+      <div class="keys-hint">Press P to resume &bull; R to restart</div>
+    </div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
